@@ -1,24 +1,41 @@
-//
-//  ContentView.swift
-//  multiple choice
-//
-//  Created by Zih Syuan Kuo on 2025/11/7.
-//
-
 import SwiftUI
 
 struct ContentView: View {
+    @StateObject private var vm = QuizViewModel()
+    @State private var stage: Stage = .cover
+
+    enum Stage { case cover, quiz, result }
+
     var body: some View {
-        VStack {
-            Image(systemName: "globe")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("Hello, world!")
+        ZStack {
+            switch stage {
+            case .cover:
+                CoverView {
+                    vm.startQuiz()
+                    stage = .quiz
+                }
+            case .quiz:
+                QuizView(vm: vm) {
+                    stage = .result
+                }
+            case .result:
+                ResultView(score: vm.score,
+                           maxScore: vm.questions.count * 10,
+                           highScore: vm.highScore,
+                           historyScores: vm.historyScores,
+                           restartAction: {
+                               vm.startQuiz()
+                               stage = .quiz
+                           },
+                           backToCover: {
+                               stage = .cover
+                           })
+            }
         }
-        .padding()
     }
 }
 
 #Preview {
     ContentView()
 }
+

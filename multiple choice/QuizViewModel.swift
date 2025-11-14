@@ -1,73 +1,88 @@
 import SwiftUI
+internal import Combine
 
-struct QuizView: View {
-    @ObservedObject var vm: QuizViewModel
-    var finishAction: () -> Void
+class QuizViewModel: ObservableObject {
+    @Published var questions: [CarQuestion] = []
+    @Published var questionIndex: Int = 0
+    @Published var score: Int = 0
+    @Published var showAnswer: Bool = false
+    @Published var selectedIndex: Int? = nil
+    @Published var optionOrder: [Int] = []
+
+    // 連續答對計數
+    private var consecutiveCorrect = 0
     
-    var body: some View {
-        VStack(spacing: 20) {
-            Text("題目 \(vm.questionIndex+1)/\(vm.questions.count)")
-                .font(.title2).bold()
-                .foregroundStyle(Color(red: 0.39, green: 0.13, blue: 0.0))
-            Text(vm.questions[vm.questionIndex].text)
-                .font(.title3)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal)
-                .foregroundStyle(Color(red: 0/255, green: 90/255, blue: 181/255))
-            
-            VStack(spacing: 12) {
-                ForEach(vm.optionOrder, id: \.self) { idx in
-                    let text = vm.questions[vm.questionIndex].options[idx]
-                    Button {
-                        vm.selectAnswer(at: idx)
-                    } label: {
-                        HStack {
-                            Text(text).foregroundColor(.black)
-                            Spacer()
-                            if vm.showAnswer {
-                                if text == vm.questions[vm.questionIndex].answer {
-                                    Image(systemName: "checkmark.circle.fill").foregroundColor(.green)
-                                } else if idx == vm.selectedIndex {
-                                    Image(systemName: "xmark.circle.fill").foregroundColor(.red)
-                                }
-                            }
-                        }
-                        .padding()
-                        .frame(maxWidth: .infinity)
-                        .background(Color.white.opacity(0.55))
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12)
-                                .stroke(vm.borderColor(for: idx), lineWidth: 2)
-                        )
-                    }
-                    .disabled(vm.showAnswer)
-                }
+    // 歷史分數
+    @Published var historyScores: [Int] = []
+    @Published var highScore: Int = 0
+
+    init() {
+        loadHighScore()
+    }
+
+    func startQuiz() {
+        score = 0
+        questionIndex = 0
+        consecutiveCorrect = 0
+        questions = Array(allCarQuestions.shuffled().prefix(10))
+        prepareNextQuestion()
+    }
+
+    func prepareNextQuestion() {
+        showAnswer = false
+        selectedIndex = nil
+        optionOrder = questions[questionIndex].options.indices.shuffled()
+    }
+
+    func selectAnswer(at idx: Int) -> Bool {
+        guard !showAnswer else { return false }
+        selectedIndex = idx
+        let selectedText = questions[questionIndex].options[idx]
+        let correct = selectedText == questions[questionIndex].answer
+        
+        if correct {
+            consecutiveCorrect += 1
+            if consecutiveCorrect >= 3 {
+                score += 30
+            } else {
+                score += 10
             }
-            .padding(.horizontal, 60)
-            
-            Text("分數：\(vm.score)").font(.title3)
-            
-            if vm.showAnswer {
-                if vm.questionIndex < vm.questions.count - 1 {
-                    Button("下一題 ➜") { vm.nextQuestion() }
-                        .padding()
-                        .frame(maxWidth: .infinity)
-                        .buttonStyle(.borderedProminent)
-                        .tint(.white.opacity(0.9))
-                        .foregroundColor(.black)
-                        .padding(.horizontal, 60)
-                } else {
-                    Button("作答結束 ✅", action: finishAction)
-                        .padding()
-                        .frame(maxWidth: .infinity)
-                        .buttonStyle(.borderedProminent)
-                        .tint(.white.opacity(0.9))
-                        .foregroundColor(.black)
-                        .padding(.horizontal, 60)
-                }
-            }
-        }.padding(.vertical)
+        } else {
+            consecutiveCorrect = 0
+            score -= 10
+        }
+        showAnswer = true
+        return correct
+    }
+
+    func nextQuestion() {
+        if questionIndex < questions.count - 1 {
+            questionIndex += 1
+            prepareNextQuestion()
+        }
+    }
+
+    func borderColor(for idx: Int) -> Color {
+        guard showAnswer else { return .blue }
+        let text = questions[questionIndex].options[idx]
+        if text == questions[questionIndex].answer { return .green }
+        if idx == selectedIndex { return .red }
+        return .gray
+    }
+
+    // MARK: - 分數歷史存取
+    func saveScore() {
+        historyScores.append(score)
+        if score > highScore { highScore = score }
+        UserDefaults.standard.set(historyScores, forKey: "historyScores")
+        UserDefaults.standard.set(highScore, forKey: "highScore")
+    }
+
+    func loadHighScore() {
+        if let savedHistory = UserDefaults.standard.array(forKey: "historyScores") as? [Int] {
+            historyScores = savedHistory
+        }
+        highScore = UserDefaults.standard.integer(forKey: "highScore")
     }
 }
 
